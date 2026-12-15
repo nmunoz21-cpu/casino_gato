@@ -1,22 +1,28 @@
 
 package Modelo;
 
-import java.util.ArrayList;
-import java.util.Collections;
+import Datos.IRepositorioResultados;
+
 import java.util.List;
+import java.util.Objects;
 import java.util.Random;
 
 /**
- * Ejecuta una ronda de ruleta sin conocer
- * los tipos concretos de apuesta.
+ * Modelo encargado de ejecutar las rondas de ruleta.
+ *
+ * Utiliza IRepositorioResultados para almacenar
+ * los resultados sin depender de una implementacion
+ * concreta de persistencia.
+ *
+ * Aplica el principio de inversion de dependencias (DIP).
  */
 public class Ruleta {
 
     // Generador de numeros aleatorios
     private final Random random;
 
-    // Historial de resultados de la ruleta
-    private final List<Resultado> historial;
+    // Interfaz encargada de almacenar los resultados
+    private final IRepositorioResultados repositorio;
 
     // Numeros rojos de la ruleta europea
     private static final List<Integer> NUMEROS_ROJOS = List.of(
@@ -25,67 +31,82 @@ public class Ruleta {
     );
 
     /**
-     * Constructor de la ruleta.
-     * Inicializa el generador y el historial.
+     * Constructor que recibe el repositorio.
+     *
+     * No necesita conocer si los resultados
+     * se almacenan en memoria o en archivos.
+     *
+     * @param repositorio implementacion del contrato
      */
-    public Ruleta() {
+    public Ruleta(IRepositorioResultados repositorio) {
+
+        this.repositorio = Objects.requireNonNull(
+                repositorio,
+                "El repositorio es obligatorio"
+        );
+
         this.random = new Random();
-        this.historial = new ArrayList<>();
     }
 
     /**
      * Genera un numero aleatorio entre 0 y 36.
+     *
+     * @return numero generado
      */
     private int girar() {
         return random.nextInt(37);
     }
 
     /**
-     * Determina si el numero pertenece
-     * a los numeros rojos de la ruleta.
+     * Comprueba si un numero pertenece
+     * al conjunto de numeros rojos.
+     *
+     * @param numero numero generado
+     * @return true si corresponde al color rojo
      */
     private boolean esRojo(int numero) {
         return NUMEROS_ROJOS.contains(numero);
     }
 
     /**
-     * Ejecuta una apuesta utilizando polimorfismo.
+     * Ejecuta una ronda utilizando polimorfismo.
      *
-     * @param apuesta objeto de cualquier subclase
-     *                 de ApuestaBase
-     * @param saldoUsuario saldo actual del jugador
+     * La apuesta decide si acierta y el repositorio
+     * se encarga de almacenar el resultado.
+     *
+     * @param apuesta objeto que hereda de ApuestaBase
+     * @param saldoUsuario saldo actual del usuario
      * @return resultado de la ronda
      */
     public Resultado jugar(ApuestaBase apuesta,
                            int saldoUsuario) {
 
-        // Verifica que exista una apuesta
+        // Comprueba que exista una apuesta
         if (apuesta == null) {
             throw new IllegalArgumentException(
                     "Debes seleccionar una apuesta"
             );
         }
 
-        // Obtiene el monto desde la clase base
         int monto = apuesta.getMonto();
 
-        // Verifica que el saldo sea suficiente
+        // Comprueba el saldo disponible
         if (saldoUsuario < 0 || monto > saldoUsuario) {
             throw new IllegalArgumentException(
-                    "Saldo insuficiente para apostar"
+                    "Saldo insuficiente"
             );
         }
 
-        // Evita superar el limite de saldo
+        // Evita superar el limite permitido
         if ((long) saldoUsuario + monto >
                 Integer.MAX_VALUE) {
 
             throw new IllegalArgumentException(
-                    "La posible ganancia supera el saldo permitido"
+                    "La posible ganancia supera el limite"
             );
         }
 
-        // Genera un unico numero para la ronda
+        // Genera el resultado una sola vez
         int numero = girar();
 
         // Determina el color del numero
@@ -96,15 +117,15 @@ public class Ruleta {
                 : (rojo ? "Rojo" : "Negro");
 
         // POLIMORFISMO:
-        // Cada subclase determina si la apuesta acierta
+        // Cada subclase determina si acierta
         boolean gano = apuesta.acierta(numero, color);
 
-        // Calcula el nuevo saldo del usuario
+        // Calcula el saldo resultante
         int nuevoSaldo = gano
                 ? saldoUsuario + monto
                 : saldoUsuario - monto;
 
-        // Crea el resultado de la jugada
+        // Construye el resultado
         Resultado resultado = new Resultado(
                 numero,
                 rojo,
@@ -113,17 +134,25 @@ public class Ruleta {
                 nuevoSaldo
         );
 
-        // Registra el resultado en el historial
-        historial.add(resultado);
+        // LAB 08:
+        // Delega el almacenamiento al repositorio
+        repositorio.guardarResultado(resultado);
 
         return resultado;
     }
 
     /**
-     * Devuelve el historial sin permitir
-     * modificaciones externas.
+     * Recupera los resultados desde el repositorio.
+     *
+     * Devuelve una copia no modificable
+     * del historial almacenado.
+     *
+     * @return resultados registrados
      */
     public List<Resultado> getHistorial() {
-        return Collections.unmodifiableList(historial);
+
+        return List.copyOf(
+                repositorio.obtenerResultados()
+        );
     }
 }

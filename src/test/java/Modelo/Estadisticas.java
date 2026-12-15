@@ -1,45 +1,63 @@
-
 package Modelo;
 
+import Datos.IRepositorioResultados;
+
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
 /**
- * Calcula las estadisticas individuales del usuario
- * utilizando su historial de resultados.
+ * Clase encargada de calcular las estadisticas
+ * de los resultados registrados.
+ *
+ * LABORATORIO 08:
+ * Utiliza IRepositorioResultados para consultar
+ * el historial sin depender directamente de Usuario
+ * ni de una implementacion concreta.
+ *
+ * Aplica el principio de inversion de dependencias (DIP).
  */
 public class Estadisticas {
 
-	// Usuario al que pertenecen las estadisticas
-	private final Usuario usuario;
+	// Contrato que permite recuperar resultados
+	private final IRepositorioResultados repositorio;
 
 	/**
-	 * Constructor que vincula las estadisticas
-	 * con un usuario.
+	 * Constructor con inyeccion de dependencias.
+	 *
+	 * @param repositorio repositorio de resultados
 	 */
-	public Estadisticas(Usuario usuario) {
-		this.usuario = Objects.requireNonNull(
-				usuario,
-				"El usuario es obligatorio"
+	public Estadisticas(IRepositorioResultados repositorio) {
+
+		this.repositorio = Objects.requireNonNull(
+				repositorio,
+				"El repositorio es obligatorio"
 		);
 	}
 
 	/**
-	 * Calcula la cantidad total de jugadas.
+	 * Obtiene el historial mediante la interfaz.
 	 */
-	public int calcularTotalJugadas() {
-		return usuario.getHistorial().size();
+	private List<Resultado> obtenerHistorial() {
+		return repositorio.obtenerResultados();
 	}
 
 	/**
-	 * Calcula la cantidad de victorias.
+	 * Calcula la cantidad total de rondas.
+	 */
+	public int calcularTotalJugadas() {
+		return obtenerHistorial().size();
+	}
+
+	/**
+	 * Calcula la cantidad total de victorias.
 	 */
 	public int calcularVictorias() {
 
 		int victorias = 0;
 
-		for (Resultado resultado : usuario.getHistorial()) {
+		for (Resultado resultado : obtenerHistorial()) {
 
 			if (resultado.isGano()) {
 				victorias++;
@@ -51,30 +69,37 @@ public class Estadisticas {
 
 	/**
 	 * Calcula el porcentaje de victorias.
-	 * Evita dividir entre cero.
 	 */
 	public double calcularPorcentajeVictorias() {
 
-		int totalJugadas = calcularTotalJugadas();
+		List<Resultado> historial = obtenerHistorial();
 
-		if (totalJugadas == 0) {
+		if (historial.isEmpty()) {
 			return 0.0;
 		}
 
-		return calcularVictorias() * 100.0
-				/ totalJugadas;
+		int victorias = 0;
+
+		for (Resultado resultado : historial) {
+
+			if (resultado.isGano()) {
+				victorias++;
+			}
+		}
+
+		return victorias * 100.0 / historial.size();
 	}
 
 	/**
-	 * Calcula la mayor cantidad de
-	 * victorias consecutivas.
+	 * Calcula la mayor racha de victorias
+	 * consecutivas.
 	 */
 	public int calcularRachaMaxima() {
 
 		int rachaActual = 0;
 		int rachaMaxima = 0;
 
-		for (Resultado resultado : usuario.getHistorial()) {
+		for (Resultado resultado : obtenerHistorial()) {
 
 			if (resultado.isGano()) {
 
@@ -93,23 +118,18 @@ public class Estadisticas {
 	}
 
 	/**
-	 * Determina el tipo de apuesta mas utilizado.
+	 * Determina la apuesta mas frecuente
+	 * utilizando su etiqueta.
 	 *
-	 * Utiliza la etiqueta de cada apuesta
-	 * para no depender de un enum.
-	 *
-	 * Si existe empate, devuelve el primero
-	 * registrado en el historial.
-	 *
-	 * Si no existen jugadas, devuelve null.
+	 * Si no existen resultados, devuelve null.
 	 */
 	public String calcularTipoMasJugado() {
 
 		Map<String, Integer> conteo =
 				new LinkedHashMap<>();
 
-		// Cuenta las veces que aparece cada apuesta
-		for (Resultado resultado : usuario.getHistorial()) {
+		// Cuenta las apariciones de cada etiqueta
+		for (Resultado resultado : obtenerHistorial()) {
 
 			String etiqueta =
 					resultado.getApuesta().getEtiqueta();
@@ -123,7 +143,7 @@ public class Estadisticas {
 		String masJugado = null;
 		int mayorCantidad = 0;
 
-		// Busca la apuesta con mayor frecuencia
+		// Busca la etiqueta mas frecuente
 		for (Map.Entry<String, Integer> entrada
 				: conteo.entrySet()) {
 

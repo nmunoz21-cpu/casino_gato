@@ -1,15 +1,20 @@
-
 package Modelo;
 
-import java.util.ArrayList;
-import java.util.Collections;
+import Datos.IRepositorioResultados;
+import Datos.RepositorioEnMemoria;
+
 import java.util.List;
+import java.util.Objects;
 
 /**
- * Representa un usuario del sistema.
+ * Representa un usuario de Casino BlackCat.
  *
- * Administra los datos personales, el saldo,
- * los resultados y las estadisticas individuales.
+ * Administra sus datos personales, saldo
+ * y acceso a los resultados individuales.
+ *
+ * LABORATORIO 08:
+ * Utiliza IRepositorioResultados para consultar
+ * y registrar resultados mediante una abstraccion.
  */
 public class Usuario {
 
@@ -21,30 +26,45 @@ public class Usuario {
     // Saldo individual
     private int saldo;
 
-    // Historial individual de resultados
-    private final List<Resultado> historial;
+    // Repositorio individual de resultados
+    private IRepositorioResultados repositorioResultados;
 
-    // Estadisticas calculadas desde el historial
-    private final Estadisticas estadisticas;
+    // Estadisticas asociadas al repositorio
+    private Estadisticas estadisticas;
 
     /**
-     * Inicializa los datos del usuario.
+     * Constructor del usuario.
      */
-    public Usuario(String username, String clave, String nombre) {
+    public Usuario(String username,
+                   String clave,
+                   String nombre) {
 
-        this.username = username;
-        this.clave = clave;
+        this.username = Objects.requireNonNull(
+                username,
+                "El username es obligatorio"
+        );
+
+        this.clave = Objects.requireNonNull(
+                clave,
+                "La clave no puede ser nula"
+        );
 
         setNombre(nombre);
 
-        // Saldo predeterminado para una cuenta nueva
+        // Saldo inicial del usuario
         this.saldo = 1000;
 
-        // Inicializa el historial
-        this.historial = new ArrayList<>();
+        // LAB 08:
+        // Cada usuario comienza con su propio
+        // repositorio de resultados en memoria.
+        this.repositorioResultados =
+                new RepositorioEnMemoria();
 
-        // Asocia las estadisticas con este usuario
-        this.estadisticas = new Estadisticas(this);
+        // Las estadisticas utilizan el mismo
+        // repositorio individual del usuario.
+        this.estadisticas = new Estadisticas(
+                repositorioResultados
+        );
     }
 
     /**
@@ -66,7 +86,9 @@ public class Usuario {
      */
     public void setNombre(String nuevoNombre) {
 
-        if (nuevoNombre == null || nuevoNombre.isBlank()) {
+        if (nuevoNombre == null ||
+                nuevoNombre.isBlank()) {
+
             throw new IllegalArgumentException(
                     "El nombre no puede estar vacio"
             );
@@ -76,14 +98,14 @@ public class Usuario {
     }
 
     /**
-     * Verifica las credenciales almacenadas
-     * en el objeto.
+     * Comprueba las credenciales del objeto.
      *
-     * La autenticacion persistente se realiza
-     * mediante RepositorioCuentas.
+     * La autenticacion principal del sistema
+     * utiliza RepositorioCuentas.
      */
     public boolean validarCredenciales(
-            String username, String clave) {
+            String username,
+            String clave) {
 
         return this.username.equalsIgnoreCase(username)
                 && this.clave.equals(clave);
@@ -107,6 +129,7 @@ public class Usuario {
             );
         }
 
+        // Evita superar el limite de Integer
         if (monto > Integer.MAX_VALUE - saldo) {
             throw new IllegalArgumentException(
                     "El saldo supera el valor permitido"
@@ -117,16 +140,19 @@ public class Usuario {
     }
 
     /**
-     * Registra el resultado de una ronda
-     * y actualiza el saldo del usuario.
+     * Registra un resultado y actualiza
+     * el saldo del usuario.
+     *
+     * Durante esta etapa de integracion,
+     * conserva la compatibilidad con
+     * RuletaController del Lab 07.
      */
     public void agregarResultado(Resultado resultado) {
 
-        if (resultado == null) {
-            throw new IllegalArgumentException(
-                    "El resultado es obligatorio"
-            );
-        }
+        Objects.requireNonNull(
+                resultado,
+                "El resultado es obligatorio"
+        );
 
         if (resultado.getSaldo() < 0) {
             throw new IllegalArgumentException(
@@ -134,15 +160,18 @@ public class Usuario {
             );
         }
 
-        // Registra la nueva ronda
-        historial.add(resultado);
+        // Registra el resultado utilizando
+        // la interfaz del repositorio.
+        repositorioResultados.guardarResultado(
+                resultado
+        );
 
-        // Actualiza el saldo
+        // Actualiza el saldo individual
         saldo = resultado.getSaldo();
     }
 
     /**
-     * Restaura el saldo desde un archivo.
+     * Restaura el saldo previamente guardado.
      */
     public void restaurarSaldo(int saldoGuardado) {
 
@@ -156,59 +185,79 @@ public class Usuario {
     }
 
     /**
-     * NUEVO METODO
+     * Restaura el historial persistente.
      *
-     * Restaura el historial de resultados
-     * previamente recuperado del archivo.
+     * Construye un repositorio nuevo para
+     * evitar duplicar resultados cuando
+     * el usuario vuelve a iniciar sesion.
      *
-     * Reemplaza el historial existente para
-     * evitar duplicaciones al iniciar sesion.
+     * Tambien actualiza las estadisticas
+     * para utilizar el repositorio restaurado.
      *
-     * No modifica el saldo, porque este se
-     * restaura por separado.
+     * Este metodo es de compatibilidad
+     * mientras migramos SessionController.
      */
     public void restaurarHistorial(
             List<Resultado> historialGuardado) {
 
-        if (historialGuardado == null) {
-            throw new IllegalArgumentException(
-                    "El historial no puede ser nulo"
+        Objects.requireNonNull(
+                historialGuardado,
+                "El historial no puede ser nulo"
+        );
+
+        // Crea un repositorio temporal vacio
+        IRepositorioResultados nuevoRepositorio =
+                new RepositorioEnMemoria();
+
+        // Recupera todos los resultados guardados
+        for (Resultado resultado : historialGuardado) {
+
+            nuevoRepositorio.guardarResultado(
+                    Objects.requireNonNull(
+                            resultado,
+                            "El historial contiene resultados nulos"
+                    )
             );
         }
 
-        // Crea una copia independiente de los datos
-        List<Resultado> copia =
-                new ArrayList<>(historialGuardado);
+        // Reemplaza el repositorio individual
+        repositorioResultados = nuevoRepositorio;
 
-        if (copia.contains(null)) {
-            throw new IllegalArgumentException(
-                    "El historial contiene resultados nulos"
-            );
-        }
-
-        // Elimina los resultados actuales
-        historial.clear();
-
-        // Restaura los resultados recuperados
-        historial.addAll(copia);
+        // Las estadisticas deben consultar
+        // este mismo repositorio restaurado.
+        estadisticas = new Estadisticas(
+                repositorioResultados
+        );
     }
 
     /**
-     * Devuelve el historial sin permitir
-     * modificaciones desde otras clases.
+     * Devuelve el historial individual.
+     *
+     * La lista devuelta es una copia
+     * que no puede modificarse externamente.
      */
     public List<Resultado> getHistorial() {
 
-        return Collections.unmodifiableList(historial);
+        return List.copyOf(
+                repositorioResultados.obtenerResultados()
+        );
     }
 
     /**
      * Devuelve las estadisticas del usuario.
-     *
-     * Estas se calculan automaticamente
-     * a partir del historial restaurado.
      */
     public Estadisticas getEstadisticas() {
         return estadisticas;
+    }
+
+    /**
+     * Devuelve el repositorio individual.
+     *
+     * Permitira que los componentes del
+     * sistema compartan la misma fuente
+     * de resultados durante la integracion.
+     */
+    public IRepositorioResultados getRepositorioResultados() {
+        return repositorioResultados;
     }
 }
