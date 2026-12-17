@@ -260,4 +260,34 @@ public class Usuario {
     public IRepositorioResultados getRepositorioResultados() {
         return repositorioResultados;
     }
+
+
+    /**
+     * LABORATORIO 08:
+     *
+     * Actualiza el saldo a partir de un resultado
+     * que ya fue guardado por Ruleta.
+     *
+     * No vuelve a guardar el resultado,
+     * evitando registros duplicados.
+     */
+    public void actualizarSaldoDesdeResultado(
+            Resultado resultado) {
+
+        if (resultado == null) {
+            throw new IllegalArgumentException(
+                    "El resultado es obligatorio"
+            );
+        }
+
+        if (resultado.getSaldo() < 0) {
+            throw new IllegalArgumentException(
+                    "El saldo no puede ser negativo"
+            );
+        }
+
+        // Actualiza solamente el saldo
+        this.saldo = resultado.getSaldo();
+    }
+
 }

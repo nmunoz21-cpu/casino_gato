@@ -1,3 +1,4 @@
+
 package Launcher;
 
 import Controlador.ResultadoController;
@@ -5,54 +6,75 @@ import Controlador.RuletaController;
 import Controlador.SessionController;
 
 import Datos.IRepositorioResultados;
-import Datos.RepositorioEnMemoria;
 
+import Modelo.Resultado;
 import Modelo.Ruleta;
 
 import Vista.VentanaLogin;
 
 import javax.swing.SwingUtilities;
+import java.util.List;
 
 /**
- * Clase principal de Casino BlackCat.
+ * Punto de entrada de Casino BlackCat.
  *
- * Inicializa los componentes del sistema
- * y conecta las dependencias necesarias
- * para iniciar la aplicacion.
+ * Configura las dependencias principales
+ * y permite trabajar con el repositorio
+ * correspondiente al usuario activo.
  */
 public class Launcher {
 
-    // Inicia la aplicacion Casino BlackCat
     public static void main(String[] args) {
 
         SwingUtilities.invokeLater(() -> {
 
-            // Crea la sesion compartida
+            // Sesion compartida
             SessionController session =
                     new SessionController();
 
-            // LABORATORIO 08:
-            // Crea un repositorio utilizando la interfaz.
-            // Por ahora utilizamos almacenamiento en memoria.
-            IRepositorioResultados repositorio =
-                    new RepositorioEnMemoria();
+            /*
+             * LABORATORIO 08:
+             *
+             * Adaptador que delega las operaciones
+             * al repositorio del usuario activo.
+             *
+             * De esta manera, Ruleta no necesita
+             * conocer ni gestionar las sesiones.
+             */
+            IRepositorioResultados repositorioActivo =
+                    new IRepositorioResultados() {
 
-            // INYECCION DE DEPENDENCIAS:
-            // La ruleta recibe el repositorio mediante
-            // su constructor, sin conocer su implementacion.
-            Ruleta ruleta = new Ruleta(repositorio);
+                        @Override
+                        public void guardarResultado(
+                                Resultado resultado) {
 
-            // Conecta la ruleta con la sesion
+                            session.getUsuarioActual()
+                                    .getRepositorioResultados()
+                                    .guardarResultado(resultado);
+                        }
+
+                        @Override
+                        public List<Resultado> obtenerResultados() {
+
+                            return session.getUsuarioActual()
+                                    .getRepositorioResultados()
+                                    .obtenerResultados();
+                        }
+                    };
+
+            // Inyeccion de dependencias
+            Ruleta ruleta =
+                    new Ruleta(repositorioActivo);
+
+            // Controlador de la ruleta
             RuletaController ruletaController =
                     new RuletaController(ruleta, session);
 
-            // Permite consultar el historial
-            // del usuario que inicio sesion
+            // Controlador del historial
             ResultadoController resultadoController =
                     new ResultadoController(session);
 
-            // Abre la ventana de inicio de sesion
-            // utilizando los controladores compartidos
+            // Ventana principal de inicio de sesion
             VentanaLogin ventanaLogin =
                     new VentanaLogin(
                             session,
@@ -60,9 +82,7 @@ public class Launcher {
                             resultadoController
                     );
 
-            // Muestra la interfaz principal
             ventanaLogin.mostrarVentana();
-
         });
     }
 }
