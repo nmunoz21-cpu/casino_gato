@@ -6,6 +6,8 @@ import Controlador.RuletaController;
 import Controlador.SessionController;
 
 import Datos.IRepositorioResultados;
+import Datos.RepositorioArchivo;
+import Datos.RepositorioEnMemoria;
 
 import Modelo.Resultado;
 import Modelo.Ruleta;
@@ -14,33 +16,37 @@ import Vista.VentanaLogin;
 
 import javax.swing.SwingUtilities;
 import java.util.List;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
- * Punto de entrada de Casino BlackCat.
- *
- * Configura las dependencias principales
- * y permite trabajar con el repositorio
- * correspondiente al usuario activo.
+ * Inicia Casino BlackCat y configura
+ * las dependencias de la aplicacion.
  */
 public class Launcher {
+
+    // LAB 08: seleccion del repositorio
+    // false = memoria
+    // true = archivo
+    private static final boolean USAR_ARCHIVO = true;
 
     public static void main(String[] args) {
 
         SwingUtilities.invokeLater(() -> {
 
-            // Sesion compartida
-            SessionController session =
-                    new SessionController();
+            // Selecciona la implementacion
+            Supplier<IRepositorioResultados> fabrica =
+                    USAR_ARCHIVO
+                            ? () -> new RepositorioArchivo(
+                            "lab08_" + UUID.randomUUID() + ".txt"
+                    )
+                            : RepositorioEnMemoria::new;
 
-            /*
-             * LABORATORIO 08:
-             *
-             * Adaptador que delega las operaciones
-             * al repositorio del usuario activo.
-             *
-             * De esta manera, Ruleta no necesita
-             * conocer ni gestionar las sesiones.
-             */
+            // Crea la sesion con la configuracion
+            SessionController session =
+                    new SessionController(fabrica);
+
+            // Delega al repositorio del usuario activo
             IRepositorioResultados repositorioActivo =
                     new IRepositorioResultados() {
 
@@ -63,24 +69,27 @@ public class Launcher {
                     };
 
             // Inyeccion de dependencias
-            Ruleta ruleta =
-                    new Ruleta(repositorioActivo);
+            Ruleta ruleta = new Ruleta(repositorioActivo);
 
-            // Controlador de la ruleta
+            // Controladores
             RuletaController ruletaController =
                     new RuletaController(ruleta, session);
 
-            // Controlador del historial
             ResultadoController resultadoController =
                     new ResultadoController(session);
 
-            // Ventana principal de inicio de sesion
+            // Ventana principal
             VentanaLogin ventanaLogin =
                     new VentanaLogin(
                             session,
                             ruletaController,
                             resultadoController
                     );
+
+            System.out.println(
+                    "Modo de repositorio: " +
+                            (USAR_ARCHIVO ? "ARCHIVO" : "MEMORIA")
+            );
 
             ventanaLogin.mostrarVentana();
         });

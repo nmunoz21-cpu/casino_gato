@@ -1,7 +1,9 @@
 
 package Controlador;
 
+import Datos.IRepositorioResultados;
 import Datos.RepositorioCuentas;
+import Datos.RepositorioEnMemoria;
 import Datos.RepositorioHistorial;
 import Datos.RepositorioUsuarios;
 
@@ -13,35 +15,64 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
 
 /**
  * Controlador encargado del registro,
  * inicio y cierre de sesion.
  *
- * Recupera la informacion persistente
+ * Recupera el saldo y el historial individual
  * del usuario al iniciar sesion.
+ *
+ * LABORATORIO 08:
+ * Recibe una fabrica de repositorios desde Launcher
+ * para permitir intercambiar las implementaciones.
  */
 public class SessionController {
 
-    // Repositorio para registrar y autenticar cuentas
+    // Repositorio para autenticar cuentas
     private final RepositorioCuentas repositorioCuentas;
 
     // Repositorio para recuperar el saldo
     private final RepositorioUsuarios repositorioUsuarios;
 
-    // Repositorio para recuperar el historial
+    // Persistencia del historial del Lab 07
     private final RepositorioHistorial repositorioHistorial;
 
-    // Usuarios cargados durante la ejecucion actual
+    // LAB 08: fabrica recibida desde Launcher
+    private final Supplier<IRepositorioResultados>
+            fabricaRepositorios;
+
+    // Usuarios cargados durante la ejecucion
     private final Map<String, Usuario> usuariosEnMemoria;
 
-    // Usuario que tiene la sesion activa
+    // Usuario con sesion activa
     private Usuario usuarioActual;
 
     /**
-     * Constructor del controlador.
+     * Constructor predeterminado.
+     *
+     * Mantiene compatibilidad con el sistema
+     * utilizando repositorios en memoria.
      */
     public SessionController() {
+        this(RepositorioEnMemoria::new);
+    }
+
+    /**
+     * LABORATORIO 08:
+     * Constructor con inyeccion de dependencias.
+     *
+     * Launcher decide que implementacion utilizar.
+     */
+    public SessionController(
+            Supplier<IRepositorioResultados> fabricaRepositorios) {
+
+        this.fabricaRepositorios = Objects.requireNonNull(
+                fabricaRepositorios,
+                "La fabrica de repositorios es obligatoria"
+        );
 
         this.repositorioCuentas =
                 new RepositorioCuentas();
@@ -59,9 +90,6 @@ public class SessionController {
 
     /**
      * Registra una nueva cuenta.
-     *
-     * Las credenciales son gestionadas
-     * por RepositorioCuentas.
      */
     public void registrarUsuario(
             String username,
@@ -70,7 +98,6 @@ public class SessionController {
 
         try {
 
-            // Guarda la cuenta en el repositorio
             repositorioCuentas.registrarCuenta(
                     username,
                     clave,
@@ -87,12 +114,11 @@ public class SessionController {
     }
 
     /**
-     * Inicia sesion verificando las credenciales.
+     * Inicia sesion y recupera los datos.
      *
-     * Recupera el saldo y el historial almacenados
-     * antes de activar la sesion del usuario.
-     *
-     * @return true si las credenciales son correctas
+     * LAB 08:
+     * Configura el repositorio seleccionado
+     * desde Launcher para el usuario autenticado.
      */
     public boolean iniciarSesion(
             String username,
@@ -103,14 +129,13 @@ public class SessionController {
 
         try {
 
-            // Verifica las credenciales guardadas
+            // Autentica las credenciales
             RepositorioCuentas.CuentaGuardada cuenta =
                     repositorioCuentas.autenticar(
                             username,
                             clave
                     );
 
-            // Credenciales incorrectas
             if (cuenta == null) {
                 return false;
             }
@@ -123,17 +148,17 @@ public class SessionController {
                     cuenta.getNombre();
 
             String identificador =
-                    usernameGuardado.toLowerCase(Locale.ROOT);
+                    usernameGuardado.toLowerCase(
+                            Locale.ROOT
+                    );
 
-            // Busca el usuario cargado en memoria
+            // Busca un usuario ya cargado
             Usuario usuario =
                     usuariosEnMemoria.get(identificador);
 
-            // Si no existe, crea un nuevo modelo
             if (usuario == null) {
 
-                // La clave ya fue verificada por el
-                // repositorio y no se guarda en Usuario.
+                // Las credenciales ya fueron verificadas
                 usuario = new Usuario(
                         usernameGuardado,
                         "",
@@ -141,26 +166,46 @@ public class SessionController {
                 );
             }
 
-            // Recupera el saldo guardado del usuario
+            // Recupera el saldo del Lab 07
             int saldoGuardado =
                     repositorioUsuarios.cargarSaldo(
                             usernameGuardado,
                             usuario.getSaldo()
                     );
 
-            // NUEVO:
-            // Recupera todas las rondas anteriores
+            // Recupera el historial del Lab 07
             List<Resultado> historialGuardado =
                     repositorioHistorial.cargarHistorial(
                             usernameGuardado
                     );
 
-            // Restaura el historial sin duplicarlo
+            // Restaura el historial sin duplicaciones
             usuario.restaurarHistorial(
                     historialGuardado
             );
 
-            // Restaura el saldo individual
+            /*
+             * LABORATORIO 08:
+             *
+             * Solicita el repositorio configurado
+             * por Launcher.
+             *
+             * Puede ser RepositorioEnMemoria
+             * o RepositorioArchivo.
+             */
+            IRepositorioResultados nuevoRepositorio =
+                    Objects.requireNonNull(
+                            fabricaRepositorios.get(),
+                            "La fabrica devolvio un repositorio nulo"
+                    );
+
+            // Transfiere el historial al repositorio
+            // elegido y actualiza las estadisticas.
+            usuario.cambiarRepositorio(
+                    nuevoRepositorio
+            );
+
+            // Restaura el saldo del usuario
             usuario.restaurarSaldo(
                     saldoGuardado
             );
@@ -171,15 +216,13 @@ public class SessionController {
                     usuario
             );
 
-            // Activa la sesion autenticada
+            // Activa la sesion
             usuarioActual = usuario;
 
             return true;
 
         } catch (IOException ex) {
 
-            // Evita iniciar sesion con informacion
-            // que no pudo recuperarse correctamente
             throw new IllegalStateException(
                     "No se pudieron recuperar los datos del usuario",
                     ex
@@ -188,7 +231,7 @@ public class SessionController {
     }
 
     /**
-     * Comprueba si existe un usuario autenticado.
+     * Comprueba si hay una sesion activa.
      */
     public boolean hayUsuario() {
         return usuarioActual != null;
@@ -209,7 +252,7 @@ public class SessionController {
     }
 
     /**
-     * Devuelve el nombre del usuario actual.
+     * Devuelve el nombre del usuario.
      */
     public String getNombreUsuario() {
 
@@ -219,7 +262,7 @@ public class SessionController {
     }
 
     /**
-     * Devuelve el identificador del usuario actual.
+     * Devuelve el identificador del usuario.
      */
     public String getUsername() {
 
@@ -230,9 +273,6 @@ public class SessionController {
 
     /**
      * Modifica el nombre del usuario activo.
-     *
-     * Este cambio todavia permanece
-     * solamente en memoria.
      */
     public void cambiarNombre(String nuevoNombre) {
 
@@ -248,4 +288,3 @@ public class SessionController {
         usuarioActual = null;
     }
 }
-

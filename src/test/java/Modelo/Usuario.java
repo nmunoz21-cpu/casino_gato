@@ -290,4 +290,53 @@ public class Usuario {
         this.saldo = resultado.getSaldo();
     }
 
+    /**
+
+     * Cambia el repositorio del usuario.
+     *
+     * Conserva los resultados anteriores
+     * y conecta las estadisticas al nuevo repositorio.
+     *
+     * Usuario no decide si utilizar memoria
+     * o archivo. Esa decision viene de Launcher.
+     */
+    public void cambiarRepositorio(
+            IRepositorioResultados nuevoRepositorio) {
+
+        if (nuevoRepositorio == null) {
+            throw new IllegalArgumentException(
+                    "El repositorio es obligatorio"
+            );
+        }
+
+        if (this.repositorioResultados == nuevoRepositorio) {
+            return;
+        }
+
+        // Recupera los resultados actuales
+        List<Resultado> historialAnterior =
+                getHistorial();
+
+        // Evita copiar sobre resultados existentes
+        if (!nuevoRepositorio.obtenerResultados().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El repositorio de destino debe estar vacio"
+            );
+        }
+
+        // Copia las rondas al repositorio seleccionado
+        for (Resultado resultado : historialAnterior) {
+            nuevoRepositorio.guardarResultado(resultado);
+        }
+
+        // Cambia el repositorio del usuario
+        this.repositorioResultados = nuevoRepositorio;
+
+        // Actualiza las estadisticas para consultar
+        // exactamente el mismo repositorio
+        this.estadisticas =
+                new Estadisticas(nuevoRepositorio);
+    }
+
+
 }
